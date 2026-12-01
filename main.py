@@ -1,65 +1,82 @@
-"""Pitch the 1 kg High-Protein Pizza — a one-liner entry for make.fun.
+#!/usr/bin/env python3
+"""A tiny tool that publishes one pitch line for a giant pizza.
 
-This program writes the entry line for the competition
-"u-rainaaprilia-pitch-the-1-kg-high-protein-pizza-ad5f47f0" into entry.txt,
-byte-for-byte with no trailing newline — exactly the text the
-grader is expected to read back, nothing added, nothing trimmed.
-
-Usage:
-    python3 main.py [--check]
-
-With --check it only validates the line and writes nothing.
-Otherwise it writes entry.txt into $MAKEFUN_OUTPUT_DIR (default /output).
-Only the Python standard library is used.
+The program holds a single sentence that sells a one-kilogram,
+high-protein pizza. Running it writes that sentence to ``entry.txt``
+inside the output directory (``$MAKEFUN_OUTPUT_DIR`` or ``/output``).
+Passing ``--check`` only validates the sentence and writes nothing.
 """
 
+import argparse
 import os
 import sys
+from pathlib import Path
 
-ENTRY_LINE = (
+PITCH = (
     "One kilogram of pizza, forty grams of protein, zero regrets, "
     "and a crust so strong it could spot you at the gym."
 )
 
-MAX_LENGTH = 200  # competition cap: one line, at most 200 characters
+MAX_CHARS = 200
 
 
-def validate(line):
-    """Check the entry line against the competition's one-liner rules."""
-    problems = []
+def collect_issues(line: str) -> list[str]:
+    """Return every rule the given line breaks, in plain words."""
+    issues: list[str] = []
     if not line.strip():
-        problems.append("line is blank")
+        issues.append("the line is blank")
     if line != line.strip():
-        problems.append("line has leading or trailing whitespace")
+        issues.append("the line has leading or trailing whitespace")
     if "\n" in line or "\r" in line:
-        problems.append("line must be a single line")
-    if len(line) > MAX_LENGTH:
-        problems.append("line is longer than %d characters" % MAX_LENGTH)
+        issues.append("the line spans more than one line")
+    if len(line) > MAX_CHARS:
+        issues.append(f"the line is {len(line)} characters, over the {MAX_CHARS} limit")
     if "  " in line:
-        problems.append("line contains a double space")
-    if not line.endswith("."):
-        problems.append("line must end with a full stop")
-    return problems
+        issues.append("the line contains two spaces in a row")
+    if line and not line.endswith("."):
+        issues.append("the line does not end with a full stop")
+    return issues
 
 
-def main(argv):
-    check_only = "--check" in argv
-    problems = validate(ENTRY_LINE)
+def output_dir() -> Path:
+    """Where entry.txt goes: $MAKEFUN_OUTPUT_DIR, falling back to /output."""
+    return Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+
+
+def save_pitch(directory: Path) -> Path:
+    """Write the pitch to entry.txt with no trailing newline; return the path."""
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / "entry.txt"
+    target.write_bytes(PITCH.encode("utf-8"))
+    return target
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Write the 1 kg high-protein pizza pitch to entry.txt."
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="only validate the pitch line, do not write entry.txt",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    problems = collect_issues(PITCH)
     if problems:
         for problem in problems:
-            print("invalid: %s" % problem, file=sys.stderr)
+            print(f"invalid pitch: {problem}", file=sys.stderr)
         return 1
-    if check_only:
-        print("OK: %d chars" % len(ENTRY_LINE))
+    if args.check:
+        print(f"pitch OK ({len(PITCH)} chars): {PITCH}")
         return 0
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "wb") as handle:
-        handle.write(ENTRY_LINE.encode("utf-8"))
-    print("wrote %s (%d chars)" % (path, len(ENTRY_LINE)))
+    path = save_pitch(output_dir())
+    print(f"wrote {path}")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    raise SystemExit(main())
